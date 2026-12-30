@@ -174,7 +174,7 @@ _, _, dose_grid_percent = run_monte_carlo_pdd(
     phantom_depth=phantom_depth,
     phantom_width=phantom_width,
     E_max=E_max,
-    gantry_angles="full_arc",  # or e.g. [0, 90, 180, 270] for a 4-field box
+    gantry_angles="full_arc",  # CHANGE THIS TO AND ARRAY IN ORDER TO SIMULATE BEAMS FROM DIFFERENT ANGLES
 )
 
 # --- Heatmap plotting and saving ---
@@ -193,7 +193,7 @@ plt.xlabel('Lateral Position X (cm)', fontsize=12)
 plt.ylabel('Depth Z (cm)', fontsize=12)
 plt.tight_layout()
 
-heatmap_path = os.path.join(heatmap_dir, f'Heatmap_{int(E_max)}MV_arc.png')
+heatmap_path = os.path.join(heatmap_dir, f'Heatmap_{int(E_max)}MV_arc_2.png')
 plt.savefig(heatmap_path, dpi=300)
 print(f"Heatmap saved successfully to: {heatmap_path}")
 plt.show()
