@@ -20,9 +20,12 @@ def run_monte_carlo_pdd(num_particles=100000, phantom_depth=30.0, num_bins=60, E
     """
     Runs the v0.6 transport kernel for a specified maximum beam energy (E_max).
     """
-    bin_width = phantom_depth / num_bins
-    bin_edges = np.linspace(0, phantom_depth, num_bins + 1)
-    bin_centers = (bin_edges[:-1] + bin_edges[1:]) / 2.0
+    bin_width_x = phantom_depth / num_bins
+    bin_width_z = phantom_depth / num_bins
+    dose_grid = np.zeros((num_bins, num_bins))
+
+    z_edges = np.linspace(0, phantom_depth, num_bins + 1)
+    z_centers = (z_edges[:-1] + z_edges[1:]) / 2.0
     
     dose_profile = np.zeros(num_bins)
     
@@ -62,7 +65,7 @@ def run_monte_carlo_pdd(num_particles=100000, phantom_depth=30.0, num_bins=60, E
                 delta_x = np.random.exponential(scale=electron_range_scale)
                 z_dose = z + delta_x
                 
-                bin_idx = int(z_dose / bin_width)
+                bin_idx = int(z_dose / bin_width_z)
                 if 0 <= bin_idx < num_bins:
                     dose_profile[bin_idx] += deposited_energy
                     
@@ -77,15 +80,18 @@ def run_monte_carlo_pdd(num_particles=100000, phantom_depth=30.0, num_bins=60, E
     else:
         pdd_curve = dose_profile
         
-    return bin_centers, pdd_curve
+    return z_centers, pdd_curve
 
 # Standard clinical linac energies to simulate
 beam_energies = [4.0, 6.0, 10.0, 15.0]
 colors = ['teal', 'darkorange', 'crimson', 'purple']
 
-# Ensure the new nested directory exists
-output_dir = os.path.join('Figures', 'final version dose distributions')
-os.makedirs(output_dir, exist_ok=True)
+# output folders
+pdd_dir = os.path.join('Figures', 'V1', 'PDD')
+heatmap_dir = os.path.join('Figures', 'V1', 'Heatmaps')
+os.makedirs(pdd_dir, exist_ok=True)
+os.makedirs(heatmap_dir, exist_ok=True)
+
 
 # --- Plotting Setup ---
 plt.figure(figsize=(12, 6))
@@ -97,7 +103,7 @@ for E_max, color in zip(beam_energies, colors):
     plt.plot(bin_centers, pdd, marker='o', markersize=4, linestyle='-', color=color, linewidth=2, label=f'{int(E_max)} MV Beam')
 
 # --- Formatting Final Figure ---
-plt.title('PDD Comparison by Energy (v0.6)', fontsize=15, fontweight='bold')
+plt.title('PDD Comparison by Energy (v1.0)', fontsize=15, fontweight='bold')
 plt.xlabel('Depth in Water Phantom (cm)', fontsize=12)
 plt.ylabel('Relative Dose (%)', fontsize=12)
 plt.grid(True, linestyle='--', alpha=0.6)
@@ -106,7 +112,7 @@ plt.xlim(0, 30)
 plt.tight_layout()
 
 # Save the combined figure
-save_path = os.path.join(output_dir, 'Multi_Energy_PDD_Comparison.png')
+save_path = os.path.join(pdd_dir, 'Multi_Energy_PDD_Comparison.png')
 plt.savefig(save_path, dpi=300)
 print(f"\nFigure saved successfully to: {save_path}")
 
