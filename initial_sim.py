@@ -45,7 +45,8 @@ def run_monte_carlo_pdd(
     phantom_width=30.0,
     field_size=10.0, 
     num_bins=60, 
-    E_max=6.0
+    E_max=12.0,
+    gantry_angles=None,
 ):
     bin_width_x = phantom_width / num_bins
     bin_width_z = phantom_depth / num_bins
@@ -59,9 +60,36 @@ def run_monte_carlo_pdd(
     half_width = phantom_width / 2.0
     
     for i in range(num_particles):
-        z = 0.0
-        x = np.random.uniform(-half_field, half_field)
-        u_x, u_z = 0.0, 1.0
+        if gantry_angles is None:
+            #initially just the same as the single beam
+            z = 0.0
+            x = np.random.uniform(-half_field, half_field)
+            u_x, u_z = 0.0, 1.0
+        else:
+            #creating an isocenter in the middle of the phantom
+            z_iso = phantom_depth / 2.0
+            x_iso = 0.0
+            radius = min(phantom_width, phantom_depth) / 2.0 - 0.01
+
+            if gantry_angles == "full_arc":
+                alpha = np.random.uniform(0.0, 2.0 * np.pi)
+            else:
+                alpha = np.deg2rad(np.random.choice(gantry_angles))
+
+            #central ray pointing inwards towards the isocenter
+            u_x = -np.sin(alpha)
+            u_z = np.cos(alpha)
+
+            #perpendicular bisectors for finite field width
+            perp_x = np.cos(alpha)
+            perp_z = np.sin(alpha)
+            lat_offset = np.random.uniform(-half_field, half_field)
+
+            #initial start position at surface of rotated beam
+            x = x_iso - radius * u_x + lat_offset * perp_x
+            z = z_iso - radius * u_z + lat_offset * perp_z
+
+
         E = get_continuous_spectrum_energy(E_max)
         
         while 0.0 <= z < phantom_depth and -half_width <= x < half_width and E > 0.02:
@@ -130,63 +158,42 @@ def run_monte_carlo_pdd(
         
     return z_centers, pdd_curve, dose_grid_percent
 
-# Standard clinical linac energies to simulate
-beam_energies = [4.0, 6.0, 10.0, 15.0]
-colors = ['teal', 'darkorange', 'crimson', 'purple']
 
-# output folders
-pdd_dir = os.path.join('Figures', 'V1', 'PDD')
-heatmap_dir = os.path.join('Figures', 'V1', 'Heatmaps')
-os.makedirs(pdd_dir, exist_ok=True)
+# --- Output folders ---
+heatmap_dir = os.path.join('Figures', 'V1', 'Heatmaps', 'Rotating beam')
 os.makedirs(heatmap_dir, exist_ok=True)
 
+# Switching to single 12 Mev energy beam
+E_max = 12.0
+phantom_depth = 30.0
+phantom_width = 30.0
+half_width = phantom_width / 2.0
 
-# --- Plotting Setup ---
-plt.figure(figsize=(12, 6))
+print(f"Simulating {E_max} MV orbiting beam...")
+_, _, dose_grid_percent = run_monte_carlo_pdd(
+    phantom_depth=phantom_depth,
+    phantom_width=phantom_width,
+    E_max=E_max,
+    gantry_angles="full_arc",  # or e.g. [0, 90, 180, 270] for a 4-field box
+)
 
-# storing heatmaps so i can plot after saving the PDD comparison
-heatmaps = {}
-
-for E_max, color in zip(beam_energies, colors):
-    print(f"Simulating {E_max} MV beam...")
-    bin_centers, pdd, dose_grid_percent = run_monte_carlo_pdd(E_max=E_max)
-    heatmaps[E_max] = dose_grid_percent
-    plt.plot(bin_centers, pdd, marker='o', markersize=4, linestyle='-', color=color, linewidth=2, label=f'{int(E_max)} MV Beam')
-
-# --- Formatting Final Figure ---
-plt.title('PDD Comparison by Energy (v1.3)', fontsize=15, fontweight='bold')
-plt.xlabel('Depth in Water Phantom (cm)', fontsize=12)
-plt.ylabel('Relative Dose (%)', fontsize=12)
-plt.grid(True, linestyle='--', alpha=0.6)
-plt.legend(fontsize=11)
-plt.xlim(0, 30)
+# --- Heatmap plotting and saving ---
+plt.figure(figsize=(8, 6))
+plt.imshow(
+    dose_grid_percent,
+    extent=[-half_width, half_width, phantom_depth, 0],
+    aspect="auto",
+    cmap="inferno",
+    vmin=0,
+    vmax=100,
+)
+plt.colorbar(label='Relative Dose (%)')
+plt.title(f'2D Orbiting Dose Heatmap - {int(E_max)} MV Beam (v1.4)', fontsize=14, fontweight='bold')
+plt.xlabel('Lateral Position X (cm)', fontsize=12)
+plt.ylabel('Depth Z (cm)', fontsize=12)
 plt.tight_layout()
 
-# Save the combined figure
-save_path = os.path.join(pdd_dir, 'Multi_Energy_PDD_Comparison.png')
-plt.savefig(save_path, dpi=300)
-print(f"\nFigure saved successfully to: {save_path}")
-
+heatmap_path = os.path.join(heatmap_dir, f'Heatmap_{int(E_max)}MV_arc.png')
+plt.savefig(heatmap_path, dpi=300)
+print(f"Heatmap saved successfully to: {heatmap_path}")
 plt.show()
-
-# -- Heatmap plotting and saving
-for E_max, dose_grid_percent in heatmaps.items():
-    plt.figure(figsize=(8, 6))
-    plt.imshow(
-        dose_grid_percent,
-        extent=[-15, 15, 30, 0],
-        aspect="auto",
-        cmap="inferno",
-        vmin=0,
-        vmax=100,
-    )
-    plt.colorbar(label='Relative Dose (%)')
-    plt.title(f'2D Dose Heatmap - {int(E_max)} MV Beam (v1.3)', fontsize=14, fontweight='bold')
-    plt.xlabel('Lateral Position X (cm)', fontsize=12)
-    plt.ylabel('Depth Z (cm)', fontsize=12)
-    plt.tight_layout()
-
-    heatmap_path = os.path.join(heatmap_dir, f'Heatmap_{int(E_max)}MV.png')
-    plt.savefig(heatmap_path, dpi=300)
-    print(f"Heatmap saved successfully to: {heatmap_path}")
-    plt.close()
