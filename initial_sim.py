@@ -112,14 +112,23 @@ def run_monte_carlo_pdd(
                     break
             else:
                 break
-                
-    max_dose = np.max(dose_profile)
+
+    #normalisation of the grid           
+    max_dose = np.max(dose_grid)
     if max_dose > 0:
-        pdd_curve = (dose_profile / max_dose) * 100.0
+        dose_grid_percent = (dose_grid / max_dose) * 100
     else:
-        pdd_curve = dose_profile
+        dose_grid_percent = dose_grid
+
+    #extracting the middle 3 columns for a central axis PDD to reduce noise
+    center_idx = dose_grid_percent.shape[1] // 2
+    pdd_curve = np.mean(dose_grid_percent[:, center_idx - 1:center_idx + 2], axis=1)
+
+    #renormalise to make sure its own d_max is 100%
+    if np.max(pdd_curve) > 0:
+              pdd_curve = (pdd_curve / np.max(pdd_curve)) * 100
         
-    return z_centers, pdd_curve
+    return z_centers, pdd_curve, dose_grid_percent
 
 # Standard clinical linac energies to simulate
 beam_energies = [4.0, 6.0, 10.0, 15.0]
@@ -135,14 +144,17 @@ os.makedirs(heatmap_dir, exist_ok=True)
 # --- Plotting Setup ---
 plt.figure(figsize=(12, 6))
 
-# Run simulation for each energy and plot on the same graph
+# storing heatmaps so i can plot after saving the PDD comparison
+heatmaps = {}
+
 for E_max, color in zip(beam_energies, colors):
     print(f"Simulating {E_max} MV beam...")
-    bin_centers, pdd = run_monte_carlo_pdd(E_max=E_max)
+    bin_centers, pdd, dose_grid_percent = run_monte_carlo_pdd(E_max=E_max)
+    heatmaps[E_max] = dose_grid_percent
     plt.plot(bin_centers, pdd, marker='o', markersize=4, linestyle='-', color=color, linewidth=2, label=f'{int(E_max)} MV Beam')
 
 # --- Formatting Final Figure ---
-plt.title('PDD Comparison by Energy (v1.2)', fontsize=15, fontweight='bold')
+plt.title('PDD Comparison by Energy (v1.3)', fontsize=15, fontweight='bold')
 plt.xlabel('Depth in Water Phantom (cm)', fontsize=12)
 plt.ylabel('Relative Dose (%)', fontsize=12)
 plt.grid(True, linestyle='--', alpha=0.6)
@@ -156,3 +168,25 @@ plt.savefig(save_path, dpi=300)
 print(f"\nFigure saved successfully to: {save_path}")
 
 plt.show()
+
+# -- Heatmap plotting and saving
+for E_max, dose_grid_percent in heatmaps.items():
+    plt.figure(figsize=(8, 6))
+    plt.imshow(
+        dose_grid_percent,
+        extent=[-15, 15, 30, 0],
+        aspect="auto",
+        cmap="inferno",
+        vmin=0,
+        vmax=100,
+    )
+    plt.colorbar(label='Relative Dose (%)')
+    plt.title(f'2D Dose Heatmap - {int(E_max)} MV Beam (v1.3)', fontsize=14, fontweight='bold')
+    plt.xlabel('Lateral Position X (cm)', fontsize=12)
+    plt.ylabel('Depth Z (cm)', fontsize=12)
+    plt.tight_layout()
+
+    heatmap_path = os.path.join(heatmap_dir, f'Heatmap_{int(E_max)}MV.png')
+    plt.savefig(heatmap_path, dpi=300)
+    print(f"Heatmap saved successfully to: {heatmap_path}")
+    plt.close()
