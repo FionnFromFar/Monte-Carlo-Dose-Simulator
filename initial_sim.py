@@ -16,6 +16,29 @@ def get_continuous_spectrum_energy(E_max):
         if np.random.uniform(0.0, 1.0) < P_guess:
             return E_guess
 
+def sample_compton_angle(E):
+    """
+    Energy-weighted forward biased compton deflection angle in radians
+    Basically Higher energy -> smaller average deflection making the beam more forward peaked
+    """
+    scale = 0.65 / (1.0 + 0.35 * E)
+    theta = abs(np.random.normal(0.0, scale))
+    return min(theta, np.pi * 0.85)
+
+def rotate_direction(u_x, u_z, theta, sign):
+    """
+    rotates 2D direction cosine (u_x, u_z) by +/- theta and then renormalises
+    """
+    cos_t = np.cos(theta)
+    sin_t = np.sin(theta) * sign
+    new_ux = u_x * cos_t - u_z * sin_t
+    new_uz = u_x * sin_t + u_z * cos_t
+    norm = np.hypot(new_ux, new_uz)
+    if norm > 0.0:
+        return new_ux / norm, new_uz / norm
+    return 0.0, 1.0
+
+
 def run_monte_carlo_pdd(
     num_particles=100000, 
     phantom_depth=30.0,
@@ -24,7 +47,7 @@ def run_monte_carlo_pdd(
     num_bins=60, 
     E_max=6.0
 ):
-    bin_width_x = phantom_depth / num_bins
+    bin_width_x = phantom_width / num_bins
     bin_width_z = phantom_depth / num_bins
     dose_grid = np.zeros((num_bins, num_bins))
 
@@ -65,9 +88,9 @@ def run_monte_carlo_pdd(
                     E_for_electron = deposited_energy 
                     E -= deposited_energy
                     
-                    escape_chance = 0.3 + 0.1 / (E + 0.1) 
-                    if np.random.uniform() < escape_chance:
-                        E = 0.0  
+                    theta = sample_compton_angle(E)
+                    sign = -1.0 if np.random.uniform() < 0.5 else 1.0
+                    u_x, u_z = rotate_direction(u_x, u_z, theta, sign)
                 
                 # Energy-Coupled Electron Shift
                 electron_range_scale = 0.3 * E_for_electron
@@ -119,7 +142,7 @@ for E_max, color in zip(beam_energies, colors):
     plt.plot(bin_centers, pdd, marker='o', markersize=4, linestyle='-', color=color, linewidth=2, label=f'{int(E_max)} MV Beam')
 
 # --- Formatting Final Figure ---
-plt.title('PDD Comparison by Energy (v1.1)', fontsize=15, fontweight='bold')
+plt.title('PDD Comparison by Energy (v1.2)', fontsize=15, fontweight='bold')
 plt.xlabel('Depth in Water Phantom (cm)', fontsize=12)
 plt.ylabel('Relative Dose (%)', fontsize=12)
 plt.grid(True, linestyle='--', alpha=0.6)
