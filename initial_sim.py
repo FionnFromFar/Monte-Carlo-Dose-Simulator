@@ -16,31 +16,40 @@ def get_continuous_spectrum_energy(E_max):
         if np.random.uniform(0.0, 1.0) < P_guess:
             return E_guess
 
-def run_monte_carlo_pdd(num_particles=100000, phantom_depth=30.0, num_bins=60, E_max=6.0):
-    """
-    Runs the v0.6 transport kernel for a specified maximum beam energy (E_max).
-    """
+def run_monte_carlo_pdd(
+    num_particles=100000, 
+    phantom_depth=30.0,
+    phantom_width=30.0,
+    field_size=10.0, 
+    num_bins=60, 
+    E_max=6.0
+):
     bin_width_x = phantom_depth / num_bins
     bin_width_z = phantom_depth / num_bins
     dose_grid = np.zeros((num_bins, num_bins))
 
     z_edges = np.linspace(0, phantom_depth, num_bins + 1)
     z_centers = (z_edges[:-1] + z_edges[1:]) / 2.0
-    
     dose_profile = np.zeros(num_bins)
+
+    half_field = field_size / 2.0
+    half_width = phantom_width / 2.0
     
     for i in range(num_particles):
         z = 0.0
+        x = np.random.uniform(-half_field, half_field)
+        u_x, u_z = 0.0, 1.0
         E = get_continuous_spectrum_energy(E_max)
         
-        while 0.0 <= z < phantom_depth and E > 0.02:
+        while 0.0 <= z < phantom_depth and -half_width <= x < half_width and E > 0.02:
             mu = 0.12 + 0.05 / (E + 0.1)
-            
             xi = np.random.uniform(0.0001, 1.0)
             s = -np.log(xi) / mu
-            z += s
+
+            z += s * u_z
+            x += s * u_x
             
-            if 0.0 <= z < phantom_depth:
+            if 0.0 <= z < phantom_depth and -half_width <= x < half_width:
                 pe_prob = 0.06 / (E + 0.05)
                 pe_prob = np.clip(pe_prob, 0.05, 0.85)
                 
@@ -62,13 +71,20 @@ def run_monte_carlo_pdd(num_particles=100000, phantom_depth=30.0, num_bins=60, E
                 
                 # Energy-Coupled Electron Shift
                 electron_range_scale = 0.3 * E_for_electron
-                delta_x = np.random.exponential(scale=electron_range_scale)
-                z_dose = z + delta_x
-                
-                bin_idx = int(z_dose / bin_width_z)
-                if 0 <= bin_idx < num_bins:
-                    dose_profile[bin_idx] += deposited_energy
-                    
+                delta_s = np.random.exponential(scale=electron_range_scale)
+                z_dose = z + delta_s * u_z
+                x_dose = x + delta_s * u_x
+
+                z_idx = int(z_dose / bin_width_z)
+                x_idx = int((x_dose + half_width) / bin_width_x)
+
+                if 0 <= z_idx < num_bins and 0 <= x_idx < num_bins:
+                    dose_grid[z_idx, x_idx] += deposited_energy
+
+                z_pdd_idx = int(z_dose / bin_width_z)
+                if 0 <= z_pdd_idx < num_bins:
+                    dose_profile[z_pdd_idx] += deposited_energy
+
                 if E == 0.0:
                     break
             else:
@@ -103,7 +119,7 @@ for E_max, color in zip(beam_energies, colors):
     plt.plot(bin_centers, pdd, marker='o', markersize=4, linestyle='-', color=color, linewidth=2, label=f'{int(E_max)} MV Beam')
 
 # --- Formatting Final Figure ---
-plt.title('PDD Comparison by Energy (v1.0)', fontsize=15, fontweight='bold')
+plt.title('PDD Comparison by Energy (v1.1)', fontsize=15, fontweight='bold')
 plt.xlabel('Depth in Water Phantom (cm)', fontsize=12)
 plt.ylabel('Relative Dose (%)', fontsize=12)
 plt.grid(True, linestyle='--', alpha=0.6)
